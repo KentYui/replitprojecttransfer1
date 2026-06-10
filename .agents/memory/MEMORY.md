@@ -1,0 +1,2 @@
+- [Kent AI Stack](kent-ai-stack.md) — OpenAI key is OPENAI_API_KEY (direct), NOT the AI_INTEGRATIONS proxy vars; uses openai ^4.97.0 in api-server.
+- [Kent AI Routes](kent-ai-routes.md) — All backend routes mounted; SSE streaming at POST /api/openai/conversations/:id/messages; image gen at POST /api/openai/generate-image.
