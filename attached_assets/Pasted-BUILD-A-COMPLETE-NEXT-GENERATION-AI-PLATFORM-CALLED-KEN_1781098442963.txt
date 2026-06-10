@@ -1,0 +1,322 @@
+BUILD A COMPLETE NEXT-GENERATION AI PLATFORM CALLED KENT AI.
+
+The goal is to create an AI website that feels more premium, modern, and feature-rich than ChatGPT, Gemini, Claude, Perplexity, and other AI assistants. The design must be extremely polished, futuristic, minimalist, and professional.
+
+DESIGN REQUIREMENTS
+
+* Black and white only
+* Modern glassmorphism
+* Smooth animations
+* Premium Apple-inspired UI
+* Fully responsive (desktop, tablet, mobile)
+* Ultra-clean layout
+* Minimalist aesthetic
+* Beautiful typography
+* Fast loading
+* Dark mode by default
+* No colorful elements
+* Micro-interactions everywhere
+* Smooth page transitions
+* Professional startup-level design
+
+INTRO ANIMATION
+
+When the website loads:
+
+Show cinematic animation:
+
+“KENT AI”
+
+Then:
+
+“Made by Kent”
+
+Then:
+
+“The Future of Intelligence”
+
+Use smooth fade-in, blur, particle effects, scaling, and premium startup-style animations.
+
+After animation automatically enter the main dashboard.
+
+LANDING PAGE
+
+Create:
+
+* Hero section
+* Live AI demonstration
+* Features showcase
+* AI capabilities section
+* Why choose Kent AI section
+* Pricing page
+* Team section
+* Testimonials
+* FAQ
+* Contact page
+* Documentation page
+
+Everything should look premium.
+
+AI CHAT SYSTEM
+
+Build a complete AI assistant interface.
+
+Features:
+
+* ChatGPT style messaging
+* Streaming responses
+* Markdown support
+* Code highlighting
+* Copy code button
+* Export conversations
+* Search chats
+* Conversation history
+* Chat folders
+* Pin conversations
+* Rename chats
+* Delete chats
+* Infinite chat memory
+* Multiple chat sessions
+* Voice input
+* Voice output
+* AI avatars
+* Message reactions
+* Share conversations
+* Chat templates
+
+ADVANCED AI FEATURES
+
+Implement:
+
+* Multiple AI models
+* AI model switcher
+* GPT mode
+* Reasoning mode
+* Deep research mode
+* Coding mode
+* Study mode
+* Creative writing mode
+* Business mode
+* Image analysis
+* PDF analysis
+* Document analysis
+* OCR
+* AI search
+* Real-time web search
+* AI fact checking
+* Citation generation
+* Source references
+
+FILE SUPPORT
+
+Users can upload:
+
+* PDF
+* DOCX
+* TXT
+* XLSX
+* CSV
+* PPTX
+* Images
+* ZIP files
+
+AI should analyze and summarize files.
+
+IMAGE FEATURES
+
+Create:
+
+* AI image generation
+* AI image editing
+* Background remover
+* Upscaler
+* Style transfer
+* AI avatar creator
+* Image captioning
+* OCR extraction
+
+CODING FEATURES
+
+Create:
+
+* Code generation
+* Code review
+* Bug fixing
+* Live code editor
+* Syntax highlighting
+* Code explanation
+* Project generation
+* Website generation
+* App generation
+* API generation
+
+Support:
+
+* HTML
+* CSS
+* JavaScript
+* TypeScript
+* Python
+* C++
+* Java
+* PHP
+* React
+* Next.js
+* Node.js
+
+PRODUCTIVITY FEATURES
+
+Create:
+
+* AI notes
+* AI calendar
+* AI tasks
+* AI reminders
+* AI planner
+* AI emails
+* AI documents
+* AI presentations
+* AI spreadsheets
+* AI mind maps
+
+KNOWLEDGE FEATURES
+
+Create:
+
+* Personal memory
+* Long-term memory
+* User preferences
+* AI personalization
+* Knowledge base
+* Custom instructions
+* Saved prompts
+
+VOICE FEATURES
+
+Create:
+
+* Voice assistant
+* Wake word support
+* Speech-to-text
+* Text-to-speech
+* Real-time conversation mode
+
+SEARCH FEATURES
+
+Create:
+
+* AI search engine
+* Real-time internet search
+* News search
+* Academic search
+* Research mode
+* Source verification
+
+USER SYSTEM
+
+Create:
+
+* Login
+* Signup
+* Google login
+* GitHub login
+* User dashboard
+* Settings page
+* Profile page
+* API keys page
+* Billing page
+* Admin panel
+
+PREMIUM FEATURES
+
+Create:
+
+* Subscription system
+* Free plan
+* Pro plan
+* Enterprise plan
+* Usage tracking
+* Analytics dashboard
+
+ADMIN PANEL
+
+Create:
+
+* User management
+* Analytics
+* System monitoring
+* Revenue dashboard
+* AI usage statistics
+* Content moderation
+* Logs viewer
+
+PERFORMANCE
+
+Requirements:
+
+* Next.js latest version
+* TypeScript
+* Tailwind CSS
+* Framer Motion
+* Shadcn UI
+* PostgreSQL
+* Prisma
+* Redis caching
+* Server-side rendering
+* SEO optimized
+* Fast loading
+* Production ready
+
+SECURITY
+
+Implement:
+
+* JWT authentication
+* Session management
+* Rate limiting
+* Input validation
+* Encryption
+* Secure API routes
+* CSRF protection
+* XSS protection
+
+EXTRA PREMIUM FEATURES
+
+Add everything possible:
+
+* AI agents
+* Multi-agent workflows
+* Autonomous tasks
+* Research agents
+* Browser automation
+* AI workflows
+* Team collaboration
+* Shared workspaces
+* AI marketplace
+* Plugin system
+* Extension system
+* Mobile app support
+* PWA support
+* Notifications
+* Real-time sync
+* Offline mode
+
+FINAL GOAL
+
+The final product should look like a billion-dollar startup, combining the best elements of ChatGPT, Gemini, Claude, Perplexity, Notion, Linear, Apple, and Stripe.
+
+Generate the FULL project structure, all pages, all components, database schema, API architecture, authentication system, responsive design, animations, and production-ready code.
+
+Do not create placeholders. Build as much real functionality as possible.
+
+The UI must be black-and-white only, ultra-modern, minimalist, futuristic, elegant, and premium.
+
+Project Name:
+
+KENT AI
+
+Tagline:
+
+“The Future of Intelligence”
+
+Made by Kent.
