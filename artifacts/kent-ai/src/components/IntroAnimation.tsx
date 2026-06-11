@@ -5,7 +5,7 @@ interface IntroAnimationProps {
   onComplete: () => void;
 }
 
-export function IntroAnimation({ onComplete }: IntroAnimationProps) {
+export default function IntroAnimation({ onComplete }: IntroAnimationProps) {
   const [show, setShow] = useState(true);
 
   useEffect(() => {

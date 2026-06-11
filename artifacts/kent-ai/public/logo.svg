@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" fill="none">
+  <rect width="200" height="60" fill="black"/>
+  <polygon points="20,12 20,48 34,48 34,34 44,48 60,48 46,30 58,12 42,12 34,24 34,12" fill="white"/>
+  <text x="72" y="38" font-family="Inter, sans-serif" font-weight="700" font-size="22" fill="white" letter-spacing="4">AI</text>
+</svg>

@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from 'wouter';
-import { MessageSquare, LayoutDashboard, Settings as SettingsIcon, Image as ImageIcon, Plus, X, Folder, ChevronRight, Hash } from 'lucide-react';
+import { MessageSquare, LayoutDashboard, Settings as SettingsIcon, Image as ImageIcon, Plus, X, LogOut, User, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { useListOpenaiConversations, useCreateOpenaiConversation } from '@workspace/api-client-react';
+import { useListOpenaiConversations, useCreateOpenaiConversation, useDeleteOpenaiConversation } from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { getListOpenaiConversationsQueryKey } from '@workspace/api-client-react';
+import { useUser, useClerk } from '@clerk/react';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -14,16 +17,40 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
   const [location, setLocation] = useLocation();
+  const [search, setSearch] = useState('');
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const queryClient = useQueryClient();
+
   const { data: conversations } = useListOpenaiConversations();
   const createConversation = useCreateOpenaiConversation();
+  const deleteConversation = useDeleteOpenaiConversation();
 
   const handleNewChat = () => {
-    createConversation.mutate({ data: { title: 'New Conversation' } }, {
+    createConversation.mutate({ data: { title: 'New Session' } }, {
       onSuccess: (data) => {
+        queryClient.invalidateQueries({ queryKey: getListOpenaiConversationsQueryKey() });
         setLocation(`/chat?id=${data.id}`);
+        // On mobile, close sidebar after creating chat
+        if (window.innerWidth < 768) setIsOpen(false);
       }
     });
   };
+
+  const handleDelete = (e: React.MouseEvent, id: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    deleteConversation.mutate({ id }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListOpenaiConversationsQueryKey() });
+        if (location.includes(`id=${id}`)) setLocation('/chat');
+      }
+    });
+  };
+
+  const filtered = conversations?.filter(c =>
+    !search || c.title?.toLowerCase().includes(search.toLowerCase())
+  ) ?? [];
 
   const navItems = [
     { href: '/chat', icon: MessageSquare, label: 'Chat' },
@@ -32,68 +59,172 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
     { href: '/settings', icon: SettingsIcon, label: 'Settings' },
   ];
 
-  return (
-    <AnimatePresence initial={false}>
-      {isOpen && (
-        <motion.div
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 280, opacity: 1 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={{ duration: 0.3, ease: 'easeInOut' }}
-          className="border-r border-white/10 bg-zinc-950 flex flex-col shrink-0 overflow-hidden"
+  const sidebarContent = (
+    <div className="flex flex-col h-full">
+      {/* Header */}
+      <div className="h-14 flex items-center justify-between px-4 border-b border-white/8 shrink-0">
+        <div className="font-bold tracking-widest text-[11px] text-zinc-400 uppercase">Kent AI</div>
+        <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-zinc-500 hover:text-white hover:bg-white/8 w-7 h-7 rounded-lg">
+          <X className="w-4 h-4" />
+        </Button>
+      </div>
+
+      {/* New Session button */}
+      <div className="p-3 shrink-0">
+        <Button
+          onClick={handleNewChat}
+          disabled={createConversation.isPending}
+          className="w-full bg-white text-black hover:bg-zinc-100 justify-start gap-2 h-9 text-sm font-medium"
         >
-          <div className="h-14 flex items-center justify-between px-4 border-b border-white/10 shrink-0">
-            <div className="font-bold tracking-widest text-xs text-zinc-400 uppercase">KENT SYSTEM</div>
-            <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-zinc-400 hover:text-white hover:bg-white/10 w-8 h-8 rounded-full">
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
+          <Plus className="w-4 h-4" />
+          New Session
+        </Button>
+      </div>
 
-          <div className="p-4 shrink-0">
-            <Button onClick={handleNewChat} className="w-full bg-white text-black hover:bg-zinc-200 justify-start gap-2 h-10 shadow-[0_0_15px_rgba(255,255,255,0.1)]">
-              <Plus className="w-4 h-4" />
-              New Session
-            </Button>
-          </div>
+      {/* Nav links */}
+      <div className="px-2 pb-2 shrink-0">
+        {navItems.map((item) => {
+          const isActive = location.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => { if (window.innerWidth < 768) setIsOpen(false); }}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all",
+                isActive ? "bg-white/8 text-white font-medium" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
+              )}
+            >
+              <item.icon className="w-4 h-4" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
 
-          <div className="px-3 pb-2 shrink-0">
-            <div className="space-y-1">
-              {navItems.map((item) => {
-                const isActive = location.startsWith(item.href);
-                return (
-                  <Link key={item.href} href={item.href} className={cn(
-                    "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-200",
-                    isActive ? "bg-white/10 text-white font-medium" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
-                  )}>
-                    <item.icon className="w-4 h-4" />
-                    {item.label}
-                  </Link>
-                );
-              })}
+      <div className="border-t border-white/5 mx-3 mb-2" />
+
+      {/* Search */}
+      <div className="px-3 pb-2 shrink-0">
+        <div className="flex items-center gap-2 bg-white/5 rounded-lg px-3 py-2 border border-white/8">
+          <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search sessions..."
+            className="bg-transparent text-xs text-zinc-300 placeholder-zinc-600 outline-none w-full"
+          />
+        </div>
+      </div>
+
+      {/* Conversations list */}
+      <div className="flex-1 min-h-0">
+        <div className="px-4 text-[10px] font-semibold tracking-wider text-zinc-600 uppercase mb-1">Recent</div>
+        <ScrollArea className="h-full px-2">
+          <div className="space-y-0.5 pb-2">
+            {filtered.map((conv) => {
+              const isActive = location === `/chat?id=${conv.id}`;
+              return (
+                <Link
+                  key={conv.id}
+                  href={`/chat?id=${conv.id}`}
+                  onClick={() => { if (window.innerWidth < 768) setIsOpen(false); }}
+                  className={cn(
+                    "flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-all group cursor-pointer",
+                    isActive ? "bg-white/6 text-white" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/4"
+                  )}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-40" />
+                  <span className="truncate flex-1 text-xs">{conv.title || 'New Session'}</span>
+                  <button
+                    onClick={(e) => handleDelete(e, conv.id)}
+                    className="opacity-0 group-hover:opacity-100 text-zinc-600 hover:text-zinc-300 transition-all p-0.5 rounded"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </Link>
+              );
+            })}
+            {filtered.length === 0 && (
+              <div className="px-3 py-6 text-[11px] text-zinc-700 text-center">
+                {search ? 'No matching sessions' : 'No sessions yet'}
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+
+      {/* User profile */}
+      <div className="border-t border-white/8 p-3 shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+            {user?.imageUrl ? (
+              <img src={user.imageUrl} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-3.5 h-3.5 text-zinc-400" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-medium text-zinc-200 truncate">
+              {user?.fullName || user?.primaryEmailAddress?.emailAddress?.split('@')[0] || 'User'}
+            </div>
+            <div className="text-[10px] text-zinc-600 truncate">
+              {user?.primaryEmailAddress?.emailAddress}
             </div>
           </div>
+          <button
+            onClick={() => signOut({ redirectUrl: '/' })}
+            className="text-zinc-600 hover:text-zinc-300 p-1 rounded-lg hover:bg-white/5 transition-all"
+            title="Sign out"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
-          <div className="flex-1 overflow-hidden flex flex-col mt-4">
-            <div className="px-6 text-xs font-semibold tracking-wider text-zinc-500 uppercase mb-2">Recent</div>
-            <ScrollArea className="flex-1 px-3">
-              <div className="space-y-0.5 pb-4">
-                {conversations?.map((conv) => (
-                  <Link key={conv.id} href={`/chat?id=${conv.id}`} className={cn(
-                    "flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-200 group cursor-pointer",
-                    location === `/chat?id=${conv.id}` ? "bg-white/5 text-white" : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
-                  )}>
-                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50" />
-                    <span className="truncate flex-1">{conv.title || 'Untitled Session'}</span>
-                  </Link>
-                ))}
-                {(!conversations || conversations.length === 0) && (
-                  <div className="px-3 py-4 text-xs text-zinc-600 text-center">No recent sessions</div>
-                )}
-              </div>
-            </ScrollArea>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 260, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: 'easeInOut' }}
+            className="hidden md:flex border-r border-white/8 bg-zinc-950 flex-col shrink-0 overflow-hidden"
+          >
+            {sidebarContent}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile sidebar overlay */}
+      <AnimatePresence>
+        {isOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="md:hidden fixed inset-0 bg-black/60 z-40"
+              onClick={() => setIsOpen(false)}
+            />
+            <motion.div
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ duration: 0.25, ease: 'easeInOut' }}
+              className="md:hidden fixed left-0 top-0 h-full w-72 bg-zinc-950 border-r border-white/8 z-50 flex flex-col"
+            >
+              {sidebarContent}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

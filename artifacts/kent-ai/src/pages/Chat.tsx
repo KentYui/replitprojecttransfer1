@@ -1,24 +1,39 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'wouter';
-import { Send, Mic, Bot, User, Sparkles, Command } from 'lucide-react';
+import { Send, Mic, Bot, User, Sparkles, ChevronDown, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { useGetOpenaiConversation, useListOpenaiMessages } from '@workspace/api-client-react';
+import { useGetOpenaiConversation, useListOpenaiConversations } from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { getListOpenaiConversationsQueryKey, getGetOpenaiConversationQueryKey } from '@workspace/api-client-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+// Custom branded model names → actual OpenAI model IDs
+export const KENT_MODELS = [
+  { id: 'gpt-4o',      label: 'Kent Apex',     description: 'Most powerful, best for complex tasks' },
+  { id: 'gpt-4o-mini', label: 'Kent Swift',    description: 'Fast and efficient for everyday tasks' },
+  { id: 'o1-mini',     label: 'Kent Reason',   description: 'Deep reasoning for hard problems' },
+  { id: 'gpt-3.5-turbo', label: 'Kent Flash',  description: 'Ultra-fast, great for quick answers' },
+] as const;
+
+export const KENT_MODES = [
+  { id: 'default',   label: 'Default' },
+  { id: 'research',  label: 'Research' },
+  { id: 'reasoning', label: 'Reasoning' },
+  { id: 'coding',    label: 'Coding' },
+  { id: 'study',     label: 'Study' },
+  { id: 'creative',  label: 'Creative' },
+  { id: 'business',  label: 'Business' },
+] as const;
+
 export default function Chat() {
-  const [location] = useLocation();
   const searchParams = new URLSearchParams(window.location.search);
   const idParam = searchParams.get('id');
   const conversationId = idParam ? parseInt(idParam, 10) : null;
 
-  const { data: conversation } = useGetOpenaiConversation(conversationId!, {
-    query: { enabled: !!conversationId }
-  });
-  const { data: initialMessages } = useListOpenaiMessages(conversationId!, {
+  const queryClient = useQueryClient();
+  const { data: conversation, refetch: refetchConversation } = useGetOpenaiConversation(conversationId!, {
     query: { enabled: !!conversationId }
   });
 
@@ -26,13 +41,31 @@ export default function Chat() {
   const [messages, setMessages] = useState<any[]>([]);
   const [streamingContent, setStreamingContent] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [selectedModel, setSelectedModel] = useState('gpt-4o');
+  const [selectedMode, setSelectedMode] = useState('default');
+  const [showModelMenu, setShowModelMenu] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isFirstMessage = useRef(true);
 
+  // Reset when conversation changes
   useEffect(() => {
-    if (initialMessages) {
-      setMessages(initialMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()));
+    setMessages([]);
+    setStreamingContent('');
+    isFirstMessage.current = true;
+    if (conversationId) {
+      // Load messages from API
+      fetch(`${import.meta.env.BASE_URL}api/openai/conversations/${conversationId}/messages`)
+        .then(r => r.json())
+        .then(msgs => {
+          if (Array.isArray(msgs)) {
+            setMessages(msgs.sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()));
+            isFirstMessage.current = msgs.length === 0;
+          }
+        })
+        .catch(() => {});
     }
-  }, [initialMessages]);
+  }, [conversationId]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -46,52 +79,79 @@ export default function Chat() {
 
     const userMsg = input.trim();
     setInput('');
-    setMessages(prev => [...prev, { id: Date.now(), role: 'user', content: userMsg, createdAt: new Date().toISOString() }]);
-    
+    setMessages(prev => [...prev, {
+      id: Date.now(),
+      role: 'user',
+      content: userMsg,
+      createdAt: new Date().toISOString()
+    }]);
+
     setIsStreaming(true);
     setStreamingContent('');
 
     try {
-      const response = await fetch(`${import.meta.env.BASE_URL}api/openai/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: userMsg })
-      });
+      const response = await fetch(
+        `${import.meta.env.BASE_URL}api/openai/conversations/${conversationId}/messages`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: userMsg, model: selectedModel, mode: selectedMode })
+        }
+      );
 
-      if (!response.ok) throw new Error('Stream failed');
+      if (!response.ok || !response.body) throw new Error('Stream failed');
 
-      const reader = response.body?.getReader();
+      const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let fullContent = '';
+      let buf = '';
 
-      if (reader) {
-        let fullContent = '';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split('\n');
-          
-          for (const line of lines) {
-            if (line.startsWith('data: ') && line !== 'data: [DONE]') {
-              try {
-                const data = JSON.parse(line.slice(6));
-                if (data.content) {
-                  fullContent += data.content;
-                  setStreamingContent(fullContent);
-                }
-              } catch (e) {
-                // ignore parse errors for partial chunks
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() ?? '';
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.content) {
+                fullContent += data.content;
+                setStreamingContent(fullContent);
               }
-            }
+              if (data.done) {
+                // Refresh conversation title after first message
+                if (isFirstMessage.current) {
+                  isFirstMessage.current = false;
+                  setTimeout(() => {
+                    queryClient.invalidateQueries({ queryKey: getListOpenaiConversationsQueryKey() });
+                    if (conversationId) {
+                      queryClient.invalidateQueries({ queryKey: getGetOpenaiConversationQueryKey(conversationId) });
+                    }
+                  }, 500);
+                }
+              }
+            } catch {}
           }
         }
-        
-        setMessages(prev => [...prev, { id: Date.now() + 1, role: 'assistant', content: fullContent, createdAt: new Date().toISOString() }]);
-        setStreamingContent('');
       }
+
+      setMessages(prev => [...prev, {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: fullContent,
+        createdAt: new Date().toISOString()
+      }]);
+      setStreamingContent('');
     } catch (error) {
       console.error(error);
+      setMessages(prev => [...prev, {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: 'Sorry, I encountered an error. Please try again.',
+        createdAt: new Date().toISOString()
+      }]);
     } finally {
       setIsStreaming(false);
     }
@@ -100,49 +160,121 @@ export default function Chat() {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit(e);
+      handleSubmit(e as any);
     }
   };
 
   if (!conversationId) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-center p-6">
-        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(255,255,255,0.05)]">
-          <Sparkles className="w-10 h-10 text-white" />
+      <div className="h-full flex flex-col items-center justify-center text-center p-6 bg-zinc-950">
+        <div className="w-16 h-16 md:w-20 md:h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
+          <Sparkles className="w-8 h-8 md:w-10 md:h-10 text-white" />
         </div>
-        <h2 className="text-3xl font-semibold tracking-tight mb-2">Welcome to Kent AI</h2>
-        <p className="text-zinc-500 max-w-md">Select a conversation from the sidebar or start a new session to begin.</p>
+        <h2 className="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Welcome to Kent AI</h2>
+        <p className="text-zinc-500 max-w-xs md:max-w-md text-sm md:text-base">
+          Select a conversation from the sidebar or start a new session to begin.
+        </p>
       </div>
     );
   }
 
+  const currentModelLabel = KENT_MODELS.find(m => m.id === selectedModel)?.label ?? 'Kent Apex';
+
   return (
-    <div className="h-full flex flex-col bg-zinc-950">
-      <div className="h-14 border-b border-white/10 flex items-center justify-center px-4 shrink-0 bg-black/40 backdrop-blur-sm absolute top-0 w-full z-10">
-        <div className="text-sm font-medium text-zinc-300">{conversation?.title || 'Chat'}</div>
+    <div className="h-full flex flex-col bg-zinc-950 relative">
+      {/* Top bar */}
+      <div className="h-12 border-b border-white/8 flex items-center justify-between px-3 md:px-6 shrink-0 bg-black/60 backdrop-blur-sm z-10">
+        <div className="text-sm font-medium text-zinc-300 truncate max-w-[180px] md:max-w-xs">
+          {conversation?.title || 'New Session'}
+        </div>
+        <div className="flex items-center gap-2">
+          {/* Mode pills */}
+          <div className="hidden md:flex gap-1">
+            {KENT_MODES.map(mode => (
+              <button
+                key={mode.id}
+                onClick={() => setSelectedMode(mode.id)}
+                className={cn(
+                  "text-xs px-2.5 py-1 rounded-full transition-all",
+                  selectedMode === mode.id
+                    ? "bg-white text-black font-semibold"
+                    : "text-zinc-500 hover:text-zinc-300 hover:bg-white/5"
+                )}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+          {/* Model selector */}
+          <div className="relative">
+            <button
+              onClick={() => setShowModelMenu(v => !v)}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 transition-all"
+            >
+              {currentModelLabel}
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {showModelMenu && (
+              <div className="absolute right-0 top-9 bg-zinc-900 border border-white/10 rounded-xl shadow-2xl w-60 z-50 overflow-hidden">
+                {KENT_MODELS.map(model => (
+                  <button
+                    key={model.id}
+                    onClick={() => { setSelectedModel(model.id); setShowModelMenu(false); }}
+                    className={cn(
+                      "w-full text-left px-4 py-3 hover:bg-white/5 transition-colors",
+                      selectedModel === model.id ? "bg-white/8" : ""
+                    )}
+                  >
+                    <div className="text-sm font-medium text-white">{model.label}</div>
+                    <div className="text-xs text-zinc-500 mt-0.5">{model.description}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
-      
-      <div 
+
+      {/* Mobile mode selector */}
+      <div className="flex md:hidden gap-1 px-3 py-2 border-b border-white/5 overflow-x-auto scrollbar-none shrink-0">
+        {KENT_MODES.map(mode => (
+          <button
+            key={mode.id}
+            onClick={() => setSelectedMode(mode.id)}
+            className={cn(
+              "text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-all flex-shrink-0",
+              selectedMode === mode.id
+                ? "bg-white text-black font-semibold"
+                : "text-zinc-500 hover:text-zinc-300 bg-white/5"
+            )}
+          >
+            {mode.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Messages */}
+      <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto pt-20 pb-32 px-4 md:px-8 scroll-smooth"
+        className="flex-1 overflow-y-auto px-3 md:px-6 py-6 space-y-6"
       >
-        <div className="max-w-3xl mx-auto space-y-8">
-          {messages.map((msg, i) => (
-            <div key={msg.id} className={cn("flex gap-4", msg.role === 'user' ? "flex-row-reverse" : "")}>
+        <div className="max-w-3xl mx-auto space-y-6">
+          {messages.map((msg) => (
+            <div key={msg.id} className={cn("flex gap-3", msg.role === 'user' ? "flex-row-reverse" : "")}>
               <div className={cn(
-                "w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-1",
-                msg.role === 'user' ? "bg-white text-black" : "bg-zinc-800 text-white border border-white/10"
+                "w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5",
+                msg.role === 'user' ? "bg-white text-black" : "bg-zinc-900 text-white border border-white/10"
               )}>
-                {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+                {msg.role === 'user' ? <User className="w-3.5 h-3.5 md:w-4 md:h-4" /> : <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />}
               </div>
               <div className={cn(
-                "px-5 py-3.5 rounded-2xl max-w-[85%] text-[15px] leading-relaxed",
-                msg.role === 'user' 
-                  ? "bg-zinc-900 border border-white/10 text-white rounded-tr-sm" 
-                  : "bg-transparent text-zinc-300"
+                "px-4 py-3 rounded-2xl max-w-[85%] text-[14px] md:text-[15px] leading-relaxed",
+                msg.role === 'user'
+                  ? "bg-zinc-900 border border-white/10 text-white rounded-tr-sm"
+                  : "bg-transparent text-zinc-200"
               )}>
                 {msg.role === 'assistant' ? (
-                  <div className="prose prose-invert prose-p:leading-relaxed prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10 max-w-none">
+                  <div className="prose prose-invert prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10 max-w-none prose-headings:text-white prose-a:text-zinc-300 prose-strong:text-white">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                   </div>
                 ) : (
@@ -151,48 +283,65 @@ export default function Chat() {
               </div>
             </div>
           ))}
-          
-          {isStreaming && streamingContent && (
-            <div className="flex gap-4">
-              <div className="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 text-white flex items-center justify-center shrink-0 mt-1">
-                <Bot className="w-4 h-4" />
+
+          {isStreaming && (
+            <div className="flex gap-3">
+              <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-zinc-900 border border-white/10 text-white flex items-center justify-center shrink-0 mt-0.5">
+                <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />
               </div>
-              <div className="px-5 py-3.5 rounded-2xl max-w-[85%] text-[15px] leading-relaxed bg-transparent text-zinc-300">
-                <div className="prose prose-invert prose-p:leading-relaxed prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10 max-w-none">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingContent}</ReactMarkdown>
-                </div>
-                <span className="inline-block w-2 h-4 bg-white ml-1 animate-pulse align-middle" />
+              <div className="px-4 py-3 rounded-2xl max-w-[85%] text-[14px] md:text-[15px] leading-relaxed bg-transparent text-zinc-200">
+                {streamingContent ? (
+                  <div className="prose prose-invert prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10 max-w-none">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingContent}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <div className="flex gap-1 mt-1">
+                    <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </div>
+                )}
+                {streamingContent && (
+                  <span className="inline-block w-1.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
+                )}
               </div>
             </div>
           )}
         </div>
       </div>
 
-      <div className="absolute bottom-0 w-full bg-gradient-to-t from-black via-black/80 to-transparent pt-12 pb-6 px-4 md:px-8 pointer-events-none">
-        <div className="max-w-3xl mx-auto relative pointer-events-auto">
-          <form onSubmit={handleSubmit} className="relative flex items-end gap-2 bg-zinc-900/80 backdrop-blur-xl border border-white/15 rounded-3xl p-2 shadow-2xl focus-within:ring-1 focus-within:ring-white/30 transition-all">
-            <Button type="button" variant="ghost" size="icon" className="shrink-0 h-10 w-10 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 mb-0.5">
-              <Mic className="w-5 h-5" />
+      {/* Input area */}
+      <div className="shrink-0 bg-gradient-to-t from-black via-black/90 to-transparent pt-8 pb-4 px-3 md:px-6">
+        <div className="max-w-3xl mx-auto">
+          <form onSubmit={handleSubmit} className="relative flex items-end gap-2 bg-zinc-900/90 backdrop-blur-xl border border-white/12 rounded-2xl p-2 shadow-2xl focus-within:border-white/25 transition-all">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="shrink-0 h-9 w-9 rounded-xl text-zinc-500 hover:text-white hover:bg-white/10 mb-0.5"
+            >
+              <Mic className="w-4 h-4" />
             </Button>
-            <Textarea 
+            <Textarea
+              ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Message Kent AI..."
-              className="min-h-[44px] max-h-[200px] border-0 focus-visible:ring-0 resize-none bg-transparent p-3 text-[15px]"
+              className="min-h-[40px] max-h-[160px] border-0 focus-visible:ring-0 resize-none bg-transparent py-2.5 px-1 text-[14px] md:text-[15px] text-white placeholder-zinc-600"
               rows={1}
             />
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               disabled={!input.trim() || isStreaming}
               size="icon"
-              className="shrink-0 h-10 w-10 rounded-full bg-white text-black hover:bg-zinc-200 disabled:opacity-50 disabled:bg-zinc-800 disabled:text-zinc-500 mb-0.5"
+              className="shrink-0 h-9 w-9 rounded-xl bg-white text-black hover:bg-zinc-100 disabled:opacity-30 disabled:bg-zinc-800 disabled:text-zinc-600 mb-0.5 transition-all"
             >
-              <Send className="w-4 h-4" />
+              {isStreaming ? <RotateCcw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </Button>
           </form>
-          <div className="text-center mt-3 text-xs text-zinc-600 font-medium tracking-wide">
-            Kent AI can make mistakes. Consider verifying important information.
+          <div className="text-center mt-2 text-[10px] text-zinc-700 tracking-wide">
+            Kent AI can make mistakes. Verify important information.
           </div>
         </div>
       </div>

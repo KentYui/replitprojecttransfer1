@@ -12,8 +12,8 @@ export default function Landing() {
         <div className="container mx-auto px-6 h-16 flex items-center justify-between">
           <div className="font-bold text-xl tracking-tight">KENT AI</div>
           <div className="flex items-center gap-4">
-            <Link href="/chat" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors">Sign In</Link>
-            <Button onClick={() => setLocation('/chat')} className="rounded-full px-6 font-semibold bg-white text-black hover:bg-zinc-200">
+            <Link href="/sign-in" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors">Sign In</Link>
+            <Button onClick={() => setLocation('/sign-up')} className="rounded-full px-6 font-semibold bg-white text-black hover:bg-zinc-200">
               Get Started
             </Button>
           </div>
@@ -38,7 +38,7 @@ export default function Landing() {
               Experience the next generation of artificial intelligence. Designed with precision, built for power.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Button size="lg" onClick={() => setLocation('/chat')} className="w-full sm:w-auto rounded-full h-14 px-8 text-lg bg-white text-black hover:bg-zinc-200 transition-all shadow-[0_0_40px_rgba(255,255,255,0.3)] hover:shadow-[0_0_60px_rgba(255,255,255,0.5)]">
+              <Button size="lg" onClick={() => setLocation('/sign-up')} className="w-full sm:w-auto rounded-full h-14 px-8 text-lg bg-white text-black hover:bg-zinc-200 transition-all shadow-[0_0_40px_rgba(255,255,255,0.3)] hover:shadow-[0_0_60px_rgba(255,255,255,0.5)]">
                 Launch Platform
               </Button>
             </div>
