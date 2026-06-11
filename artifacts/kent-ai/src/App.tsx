@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ClerkProvider, SignIn, SignUp, Show, useClerk } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
-import { dark } from "@clerk/themes";
 import { Switch, Route, Redirect, useLocation, Router as WouterRouter } from "wouter";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
@@ -31,7 +30,6 @@ function stripBase(path: string): string {
 }
 
 const clerkAppearance = {
-  baseTheme: dark,
   cssLayerName: "clerk",
   options: {
     logoPlacement: "inside" as const,
@@ -39,41 +37,41 @@ const clerkAppearance = {
     logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
   },
   variables: {
-    colorPrimary: "#ffffff",
-    colorForeground: "#f5f5f5",
-    colorMutedForeground: "#888888",
+    colorPrimary: "#18181b",
+    colorForeground: "#18181b",
+    colorMutedForeground: "#71717a",
     colorDanger: "#ef4444",
-    colorBackground: "#111111",
-    colorInput: "#1c1c1c",
-    colorInputForeground: "#f5f5f5",
-    colorNeutral: "#444444",
+    colorBackground: "#ffffff",
+    colorInput: "#f4f4f5",
+    colorInputForeground: "#18181b",
+    colorNeutral: "#71717a",
     fontFamily: "'Inter', sans-serif",
     borderRadius: "0.75rem",
   },
   elements: {
     rootBox: "w-full flex justify-center",
-    cardBox: "w-[440px] max-w-full overflow-hidden rounded-2xl border border-white/15 bg-zinc-900 shadow-[0_0_80px_rgba(255,255,255,0.06),0_0_0_1px_rgba(255,255,255,0.08)]",
+    cardBox: "w-[440px] max-w-full overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm",
     card: "!shadow-none !border-0 !bg-transparent !rounded-none",
     footer: "!shadow-none !border-0 !bg-transparent !rounded-none",
-    headerTitle: "text-white font-bold tracking-tight",
-    headerSubtitle: "text-zinc-400",
-    socialButtonsBlockButtonText: "text-zinc-200 font-medium",
-    formFieldLabel: "text-zinc-300 text-sm",
-    footerActionLink: "text-white hover:text-zinc-200 font-medium",
+    headerTitle: "text-zinc-900 font-bold tracking-tight",
+    headerSubtitle: "text-zinc-500",
+    socialButtonsBlockButtonText: "text-zinc-700 font-medium",
+    formFieldLabel: "text-zinc-700 text-sm",
+    footerActionLink: "text-zinc-900 hover:text-zinc-700 font-medium",
     footerActionText: "text-zinc-500",
-    dividerText: "text-zinc-600",
-    identityPreviewEditButton: "text-white",
-    formFieldSuccessText: "text-green-400",
-    alertText: "text-zinc-200",
+    dividerText: "text-zinc-400",
+    identityPreviewEditButton: "text-zinc-700",
+    formFieldSuccessText: "text-emerald-600",
+    alertText: "text-zinc-700",
     logoBox: "flex justify-center mb-2",
     logoImage: "h-8 w-auto",
-    socialButtonsBlockButton: "bg-zinc-900 border border-white/10 hover:bg-zinc-800 text-white",
-    formButtonPrimary: "bg-white text-black hover:bg-zinc-200 font-semibold",
-    formFieldInput: "bg-zinc-900 border-white/10 text-white",
-    footerAction: "border-t border-white/5",
-    dividerLine: "bg-white/10",
-    alert: "bg-red-950/40 border border-red-500/20",
-    otpCodeFieldInput: "bg-zinc-900 border-white/10 text-white",
+    socialButtonsBlockButton: "bg-white border border-zinc-200 hover:bg-zinc-50 text-zinc-700",
+    formButtonPrimary: "bg-zinc-900 text-white hover:bg-zinc-700 font-semibold",
+    formFieldInput: "bg-zinc-50 border-zinc-200 text-zinc-900",
+    footerAction: "border-t border-zinc-100",
+    dividerLine: "bg-zinc-200",
+    alert: "bg-red-50 border border-red-200",
+    otpCodeFieldInput: "bg-zinc-50 border-zinc-200 text-zinc-900",
     formFieldRow: "gap-3",
     main: "gap-4",
   },
@@ -81,7 +79,7 @@ const clerkAppearance = {
 
 function SignInPage() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-black px-4">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-zinc-50 px-4">
       <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
     </div>
   );
@@ -89,7 +87,7 @@ function SignInPage() {
 
 function SignUpPage() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-black px-4">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-zinc-50 px-4">
       <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
     </div>
   );

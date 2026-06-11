@@ -1,19 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Mic, Bot, User, Sparkles, ChevronDown, RotateCcw } from 'lucide-react';
+import { Send, Mic, Bot, User, Sparkles, ChevronDown, RotateCcw, Hash } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { useGetOpenaiConversation, useListOpenaiConversations } from '@workspace/api-client-react';
+import { useGetOpenaiConversation } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getListOpenaiConversationsQueryKey, getGetOpenaiConversationQueryKey } from '@workspace/api-client-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-// Custom branded model names → actual OpenAI model IDs
 export const KENT_MODELS = [
-  { id: 'gpt-4o',      label: 'Kent Apex',     description: 'Most powerful, best for complex tasks' },
-  { id: 'gpt-4o-mini', label: 'Kent Swift',    description: 'Fast and efficient for everyday tasks' },
-  { id: 'o1-mini',     label: 'Kent Reason',   description: 'Deep reasoning for hard problems' },
+  { id: 'gpt-4o',        label: 'Kent Apex',   description: 'Most powerful, best for complex tasks' },
+  { id: 'gpt-4o-mini',   label: 'Kent Swift',  description: 'Fast and efficient for everyday tasks' },
+  { id: 'o1-mini',       label: 'Kent Reason', description: 'Deep reasoning for hard problems' },
   { id: 'gpt-3.5-turbo', label: 'Kent Flash',  description: 'Ultra-fast, great for quick answers' },
 ] as const;
 
@@ -27,13 +26,24 @@ export const KENT_MODES = [
   { id: 'business',  label: 'Business' },
 ] as const;
 
+const QUESTION_TYPES = [
+  { id: 'explain',    label: 'Explain',    template: 'Explain this in simple terms: ' },
+  { id: 'summarize',  label: 'Summarize',  template: 'Summarize the following: ' },
+  { id: 'debug',      label: 'Debug',      template: 'Find and fix the bug in this code:\n\n' },
+  { id: 'brainstorm', label: 'Brainstorm', template: 'Brainstorm ideas for: ' },
+  { id: 'compare',    label: 'Compare',    template: 'Compare and contrast: ' },
+  { id: 'translate',  label: 'Translate',  template: 'Translate the following to English: ' },
+  { id: 'write',      label: 'Write',      template: 'Write a ' },
+  { id: 'analyze',    label: 'Analyze',    template: 'Analyze the following and give insights: ' },
+];
+
 export default function Chat() {
   const searchParams = new URLSearchParams(window.location.search);
   const idParam = searchParams.get('id');
   const conversationId = idParam ? parseInt(idParam, 10) : null;
 
   const queryClient = useQueryClient();
-  const { data: conversation, refetch: refetchConversation } = useGetOpenaiConversation(conversationId!, {
+  const { data: conversation } = useGetOpenaiConversation(conversationId!, {
     query: { enabled: !!conversationId }
   });
 
@@ -44,17 +54,16 @@ export default function Chat() {
   const [selectedModel, setSelectedModel] = useState('gpt-4o');
   const [selectedMode, setSelectedMode] = useState('default');
   const [showModelMenu, setShowModelMenu] = useState(false);
+  const [showQTypes, setShowQTypes] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isFirstMessage = useRef(true);
 
-  // Reset when conversation changes
   useEffect(() => {
     setMessages([]);
     setStreamingContent('');
     isFirstMessage.current = true;
     if (conversationId) {
-      // Load messages from API
       fetch(`${import.meta.env.BASE_URL}api/openai/conversations/${conversationId}/messages`)
         .then(r => r.json())
         .then(msgs => {
@@ -72,6 +81,16 @@ export default function Chat() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, streamingContent]);
+
+  const applyQuestionType = (template: string) => {
+    setInput(template);
+    setShowQTypes(false);
+    setTimeout(() => {
+      textareaRef.current?.focus();
+      const len = template.length;
+      textareaRef.current?.setSelectionRange(len, len);
+    }, 0);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,7 +140,6 @@ export default function Chat() {
                 setStreamingContent(fullContent);
               }
               if (data.done) {
-                // Refresh conversation title after first message
                 if (isFirstMessage.current) {
                   isFirstMessage.current = false;
                   setTimeout(() => {
@@ -166,12 +184,12 @@ export default function Chat() {
 
   if (!conversationId) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-center p-6 bg-zinc-950">
-        <div className="w-16 h-16 md:w-20 md:h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
-          <Sparkles className="w-8 h-8 md:w-10 md:h-10 text-white" />
+      <div className="h-full flex flex-col items-center justify-center text-center p-6 bg-white">
+        <div className="w-14 h-14 bg-zinc-100 rounded-2xl flex items-center justify-center mb-6 border border-zinc-200">
+          <Sparkles className="w-7 h-7 text-zinc-700" />
         </div>
-        <h2 className="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Welcome to Kent AI</h2>
-        <p className="text-zinc-500 max-w-xs md:max-w-md text-sm md:text-base">
+        <h2 className="text-2xl font-semibold tracking-tight mb-2 text-zinc-900">Welcome to Kent AI</h2>
+        <p className="text-zinc-400 max-w-xs text-sm">
           Select a conversation from the sidebar or start a new session to begin.
         </p>
       </div>
@@ -181,52 +199,53 @@ export default function Chat() {
   const currentModelLabel = KENT_MODELS.find(m => m.id === selectedModel)?.label ?? 'Kent Apex';
 
   return (
-    <div className="h-full flex flex-col bg-zinc-950 relative">
+    <div className="h-full flex flex-col bg-white relative" onClick={() => { setShowModelMenu(false); setShowQTypes(false); }}>
       {/* Top bar */}
-      <div className="h-12 border-b border-white/8 flex items-center justify-between px-3 md:px-6 shrink-0 bg-black/60 backdrop-blur-sm z-10">
-        <div className="text-sm font-medium text-zinc-300 truncate max-w-[180px] md:max-w-xs">
+      <div className="h-12 border-b border-zinc-100 flex items-center justify-between px-3 md:px-6 shrink-0 bg-white z-10">
+        <div className="text-sm font-medium text-zinc-700 truncate max-w-[160px] md:max-w-xs">
           {conversation?.title || 'New Session'}
         </div>
         <div className="flex items-center gap-2">
-          {/* Mode pills */}
+          {/* Mode pills — desktop */}
           <div className="hidden md:flex gap-1">
             {KENT_MODES.map(mode => (
               <button
                 key={mode.id}
-                onClick={() => setSelectedMode(mode.id)}
+                onClick={e => { e.stopPropagation(); setSelectedMode(mode.id); }}
                 className={cn(
                   "text-xs px-2.5 py-1 rounded-full transition-all",
                   selectedMode === mode.id
-                    ? "bg-white text-black font-semibold"
-                    : "text-zinc-500 hover:text-zinc-300 hover:bg-white/5"
+                    ? "bg-zinc-900 text-white font-semibold"
+                    : "text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100"
                 )}
               >
                 {mode.label}
               </button>
             ))}
           </div>
+
           {/* Model selector */}
-          <div className="relative">
+          <div className="relative" onClick={e => e.stopPropagation()}>
             <button
               onClick={() => setShowModelMenu(v => !v)}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 transition-all"
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 transition-all"
             >
               {currentModelLabel}
               <ChevronDown className="w-3 h-3" />
             </button>
             {showModelMenu && (
-              <div className="absolute right-0 top-9 bg-zinc-900 border border-white/10 rounded-xl shadow-2xl w-60 z-50 overflow-hidden">
+              <div className="absolute right-0 top-9 bg-white border border-zinc-200 rounded-xl shadow-lg w-60 z-50 overflow-hidden">
                 {KENT_MODELS.map(model => (
                   <button
                     key={model.id}
                     onClick={() => { setSelectedModel(model.id); setShowModelMenu(false); }}
                     className={cn(
-                      "w-full text-left px-4 py-3 hover:bg-white/5 transition-colors",
-                      selectedModel === model.id ? "bg-white/8" : ""
+                      "w-full text-left px-4 py-3 hover:bg-zinc-50 transition-colors",
+                      selectedModel === model.id ? "bg-zinc-50" : ""
                     )}
                   >
-                    <div className="text-sm font-medium text-white">{model.label}</div>
-                    <div className="text-xs text-zinc-500 mt-0.5">{model.description}</div>
+                    <div className="text-sm font-medium text-zinc-900">{model.label}</div>
+                    <div className="text-xs text-zinc-400 mt-0.5">{model.description}</div>
                   </button>
                 ))}
               </div>
@@ -235,8 +254,8 @@ export default function Chat() {
         </div>
       </div>
 
-      {/* Mobile mode selector */}
-      <div className="flex md:hidden gap-1 px-3 py-2 border-b border-white/5 overflow-x-auto scrollbar-none shrink-0">
+      {/* Mobile mode pills */}
+      <div className="flex md:hidden gap-1 px-3 py-2 border-b border-zinc-100 overflow-x-auto scrollbar-none shrink-0">
         {KENT_MODES.map(mode => (
           <button
             key={mode.id}
@@ -244,8 +263,8 @@ export default function Chat() {
             className={cn(
               "text-xs px-2.5 py-1 rounded-full whitespace-nowrap transition-all flex-shrink-0",
               selectedMode === mode.id
-                ? "bg-white text-black font-semibold"
-                : "text-zinc-500 hover:text-zinc-300 bg-white/5"
+                ? "bg-zinc-900 text-white font-semibold"
+                : "text-zinc-400 hover:text-zinc-700 bg-zinc-100"
             )}
           >
             {mode.label}
@@ -254,27 +273,28 @@ export default function Chat() {
       </div>
 
       {/* Messages */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto px-3 md:px-6 py-6 space-y-6"
-      >
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-6">
         <div className="max-w-3xl mx-auto space-y-6">
           {messages.map((msg) => (
             <div key={msg.id} className={cn("flex gap-3", msg.role === 'user' ? "flex-row-reverse" : "")}>
               <div className={cn(
-                "w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5",
-                msg.role === 'user' ? "bg-white text-black" : "bg-zinc-900 text-white border border-white/10"
+                "w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 border",
+                msg.role === 'user'
+                  ? "bg-zinc-900 text-white border-zinc-900"
+                  : "bg-white text-zinc-600 border-zinc-200"
               )}>
-                {msg.role === 'user' ? <User className="w-3.5 h-3.5 md:w-4 md:h-4" /> : <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />}
+                {msg.role === 'user'
+                  ? <User className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                  : <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />}
               </div>
               <div className={cn(
                 "px-4 py-3 rounded-2xl max-w-[85%] text-[14px] md:text-[15px] leading-relaxed",
                 msg.role === 'user'
-                  ? "bg-zinc-900 border border-white/10 text-white rounded-tr-sm"
-                  : "bg-transparent text-zinc-200"
+                  ? "bg-zinc-900 text-white rounded-tr-sm"
+                  : "bg-zinc-50 border border-zinc-100 text-zinc-800 rounded-tl-sm"
               )}>
                 {msg.role === 'assistant' ? (
-                  <div className="prose prose-invert prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10 max-w-none prose-headings:text-white prose-a:text-zinc-300 prose-strong:text-white">
+                  <div className="prose prose-zinc prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-100 prose-pre:border prose-pre:border-zinc-200 max-w-none prose-headings:text-zinc-900 prose-a:text-zinc-700 prose-strong:text-zinc-900 prose-code:text-zinc-800 prose-code:bg-zinc-100 prose-code:px-1 prose-code:rounded">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                   </div>
                 ) : (
@@ -286,23 +306,23 @@ export default function Chat() {
 
           {isStreaming && (
             <div className="flex gap-3">
-              <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-zinc-900 border border-white/10 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-white border border-zinc-200 text-zinc-600 flex items-center justify-center shrink-0 mt-0.5">
                 <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />
               </div>
-              <div className="px-4 py-3 rounded-2xl max-w-[85%] text-[14px] md:text-[15px] leading-relaxed bg-transparent text-zinc-200">
+              <div className="px-4 py-3 rounded-2xl rounded-tl-sm max-w-[85%] text-[14px] md:text-[15px] leading-relaxed bg-zinc-50 border border-zinc-100 text-zinc-800">
                 {streamingContent ? (
-                  <div className="prose prose-invert prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10 max-w-none">
+                  <div className="prose prose-zinc prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-100 prose-pre:border prose-pre:border-zinc-200 max-w-none prose-code:text-zinc-800 prose-code:bg-zinc-100 prose-code:px-1 prose-code:rounded">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingContent}</ReactMarkdown>
                   </div>
                 ) : (
                   <div className="flex gap-1 mt-1">
-                    <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="w-1.5 h-1.5 bg-zinc-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                    <span className="w-1.5 h-1.5 bg-zinc-300 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1.5 h-1.5 bg-zinc-300 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1.5 h-1.5 bg-zinc-300 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                   </div>
                 )}
                 {streamingContent && (
-                  <span className="inline-block w-1.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
+                  <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle rounded-full" />
                 )}
               </div>
             </div>
@@ -311,36 +331,79 @@ export default function Chat() {
       </div>
 
       {/* Input area */}
-      <div className="shrink-0 bg-gradient-to-t from-black via-black/90 to-transparent pt-8 pb-4 px-3 md:px-6">
+      <div className="shrink-0 bg-white border-t border-zinc-100 px-3 md:px-6 py-3">
         <div className="max-w-3xl mx-auto">
-          <form onSubmit={handleSubmit} className="relative flex items-end gap-2 bg-zinc-900/90 backdrop-blur-xl border border-white/12 rounded-2xl p-2 shadow-2xl focus-within:border-white/25 transition-all">
+
+          {/* Question type picker popup */}
+          {showQTypes && (
+            <div
+              className="mb-2 p-2 bg-white border border-zinc-200 rounded-xl shadow-lg grid grid-cols-4 gap-1"
+              onClick={e => e.stopPropagation()}
+            >
+              {QUESTION_TYPES.map(qt => (
+                <button
+                  key={qt.id}
+                  onClick={() => applyQuestionType(qt.template)}
+                  className="text-xs px-2 py-2 rounded-lg text-zinc-600 hover:bg-zinc-900 hover:text-white transition-all text-center font-medium border border-transparent hover:border-zinc-900"
+                >
+                  {qt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSubmit}
+            className="relative flex items-end gap-2 bg-white border border-zinc-200 rounded-2xl p-2 shadow-sm focus-within:border-zinc-400 focus-within:shadow-md transition-all"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Question type toggle */}
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="shrink-0 h-9 w-9 rounded-xl text-zinc-500 hover:text-white hover:bg-white/10 mb-0.5"
+              onClick={() => setShowQTypes(v => !v)}
+              title="Question type"
+              className={cn(
+                "shrink-0 h-9 w-9 rounded-xl mb-0.5 transition-all",
+                showQTypes
+                  ? "bg-zinc-900 text-white"
+                  : "text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100"
+              )}
             >
-              <Mic className="w-4 h-4" />
+              <Hash className="w-4 h-4" />
             </Button>
+
             <Textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Message Kent AI..."
-              className="min-h-[40px] max-h-[160px] border-0 focus-visible:ring-0 resize-none bg-transparent py-2.5 px-1 text-[14px] md:text-[15px] text-white placeholder-zinc-600"
+              className="min-h-[40px] max-h-[160px] border-0 focus-visible:ring-0 resize-none bg-transparent py-2.5 px-1 text-[14px] md:text-[15px] text-zinc-900 placeholder-zinc-400"
               rows={1}
             />
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="shrink-0 h-9 w-9 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 mb-0.5"
+            >
+              <Mic className="w-4 h-4" />
+            </Button>
+
             <Button
               type="submit"
               disabled={!input.trim() || isStreaming}
               size="icon"
-              className="shrink-0 h-9 w-9 rounded-xl bg-white text-black hover:bg-zinc-100 disabled:opacity-30 disabled:bg-zinc-800 disabled:text-zinc-600 mb-0.5 transition-all"
+              className="shrink-0 h-9 w-9 rounded-xl bg-zinc-900 text-white hover:bg-zinc-700 disabled:opacity-30 disabled:bg-zinc-200 disabled:text-zinc-400 mb-0.5 transition-all"
             >
               {isStreaming ? <RotateCcw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </Button>
           </form>
-          <div className="text-center mt-2 text-[10px] text-zinc-700 tracking-wide">
+
+          <div className="text-center mt-2 text-[10px] text-zinc-400 tracking-wide">
             Kent AI can make mistakes. Verify important information.
           </div>
         </div>
