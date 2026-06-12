@@ -135,8 +135,17 @@ router.post("/openai/conversations/:id/messages", async (req, res) => {
     }
 
     res.write(`data: ${JSON.stringify({ done: true, userMessageId: userMsg.id, assistantMessageId: assistantMsg.id })}\n\n`);
-  } catch (err) {
-    res.write(`data: ${JSON.stringify({ error: "AI request failed" })}\n\n`);
+  } catch (err: any) {
+    const status = err?.status ?? err?.statusCode ?? 0;
+    let errorMsg = "Something went wrong. Please try again.";
+    if (status === 429 || err?.code === "insufficient_quota") {
+      errorMsg = "API quota exceeded — please add credits to your OpenAI account at platform.openai.com/settings/billing.";
+    } else if (status === 401) {
+      errorMsg = "Invalid API key. Please check your OpenAI API key.";
+    } else if (err?.message) {
+      errorMsg = err.message;
+    }
+    res.write(`data: ${JSON.stringify({ error: errorMsg })}\n\n`);
   }
   res.end();
 });

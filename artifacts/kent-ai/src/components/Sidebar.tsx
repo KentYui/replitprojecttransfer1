@@ -27,13 +27,8 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
   const deleteConversation = useDeleteOpenaiConversation();
 
   const handleNewChat = () => {
-    createConversation.mutate({ data: { title: 'New Session' } }, {
-      onSuccess: (data) => {
-        queryClient.invalidateQueries({ queryKey: getListOpenaiConversationsQueryKey() });
-        setLocation(`/chat?id=${data.id}`);
-        if (window.innerWidth < 768) setIsOpen(false);
-      }
-    });
+    setLocation('/chat');
+    if (window.innerWidth < 768) setIsOpen(false);
   };
 
   const handleDelete = (e: React.MouseEvent, id: number) => {
@@ -72,7 +67,6 @@ export function Sidebar({ isOpen, setIsOpen }: SidebarProps) {
       <div className="p-3 shrink-0">
         <Button
           onClick={handleNewChat}
-          disabled={createConversation.isPending}
           className="w-full bg-zinc-900 text-white hover:bg-zinc-700 justify-start gap-2 h-9 text-sm font-medium rounded-lg"
         >
           <Plus className="w-4 h-4" />

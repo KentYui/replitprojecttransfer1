@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Mic, Bot, User, Sparkles, ChevronDown, RotateCcw, Hash } from 'lucide-react';
+import { Send, Mic, Bot, User, Sparkles, ChevronDown, RotateCcw, Hash, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useGetOpenaiConversation } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getListOpenaiConversationsQueryKey, getGetOpenaiConversationQueryKey } from '@workspace/api-client-react';
+import { useLocation } from 'wouter';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -38,6 +39,7 @@ const QUESTION_TYPES = [
 ];
 
 export default function Chat() {
+  const [, setLocation] = useLocation();
   const searchParams = new URLSearchParams(window.location.search);
   const idParam = searchParams.get('id');
   const conversationId = idParam ? parseInt(idParam, 10) : null;
@@ -58,8 +60,13 @@ export default function Chat() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isFirstMessage = useRef(true);
+  const skipResetRef = useRef(false);
 
   useEffect(() => {
+    if (skipResetRef.current) {
+      skipResetRef.current = false;
+      return;
+    }
     setMessages([]);
     setStreamingContent('');
     isFirstMessage.current = true;
@@ -92,25 +99,13 @@ export default function Chat() {
     }, 0);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || !conversationId || isStreaming) return;
-
-    const userMsg = input.trim();
-    setInput('');
-    setMessages(prev => [...prev, {
-      id: Date.now(),
-      role: 'user',
-      content: userMsg,
-      createdAt: new Date().toISOString()
-    }]);
-
+  const sendMessageToConversation = async (convId: number, userMsg: string) => {
     setIsStreaming(true);
     setStreamingContent('');
 
     try {
       const response = await fetch(
-        `${import.meta.env.BASE_URL}api/openai/conversations/${conversationId}/messages`,
+        `${import.meta.env.BASE_URL}api/openai/conversations/${convId}/messages`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -118,11 +113,14 @@ export default function Chat() {
         }
       );
 
-      if (!response.ok || !response.body) throw new Error('Stream failed');
+      if (!response.ok || !response.body) {
+        throw new Error(`Request failed: ${response.status}`);
+      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let fullContent = '';
+      let errorMessage = '';
       let buf = '';
 
       while (true) {
@@ -139,14 +137,15 @@ export default function Chat() {
                 fullContent += data.content;
                 setStreamingContent(fullContent);
               }
+              if (data.error) {
+                errorMessage = data.error;
+              }
               if (data.done) {
                 if (isFirstMessage.current) {
                   isFirstMessage.current = false;
                   setTimeout(() => {
                     queryClient.invalidateQueries({ queryKey: getListOpenaiConversationsQueryKey() });
-                    if (conversationId) {
-                      queryClient.invalidateQueries({ queryKey: getGetOpenaiConversationQueryKey(conversationId) });
-                    }
+                    queryClient.invalidateQueries({ queryKey: getGetOpenaiConversationQueryKey(convId) });
                   }, 500);
                 }
               }
@@ -155,24 +154,81 @@ export default function Chat() {
         }
       }
 
-      setMessages(prev => [...prev, {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: fullContent,
-        createdAt: new Date().toISOString()
-      }]);
+      if (errorMessage) {
+        setMessages(prev => [...prev, {
+          id: Date.now() + 1,
+          role: 'assistant',
+          content: errorMessage,
+          isError: true,
+          createdAt: new Date().toISOString()
+        }]);
+      } else {
+        setMessages(prev => [...prev, {
+          id: Date.now() + 1,
+          role: 'assistant',
+          content: fullContent || '(empty response)',
+          createdAt: new Date().toISOString()
+        }]);
+      }
       setStreamingContent('');
-    } catch (error) {
-      console.error(error);
+    } catch (error: any) {
+      const msg = error?.message?.includes('quota')
+        ? 'API quota exceeded. Please add credits to your OpenAI account.'
+        : 'Something went wrong. Please try again.';
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
+        content: msg,
+        isError: true,
         createdAt: new Date().toISOString()
       }]);
     } finally {
       setIsStreaming(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!input.trim() || isStreaming) return;
+
+    const userMsg = input.trim();
+    setInput('');
+
+    setMessages(prev => [...prev, {
+      id: Date.now(),
+      role: 'user',
+      content: userMsg,
+      createdAt: new Date().toISOString()
+    }]);
+
+    let activeConvId = conversationId;
+
+    if (!activeConvId) {
+      try {
+        const r = await fetch(`${import.meta.env.BASE_URL}api/openai/conversations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: 'New Session' })
+        });
+        const conv = await r.json();
+        activeConvId = conv.id;
+        skipResetRef.current = true;
+        isFirstMessage.current = true;
+        setLocation(`/chat?id=${activeConvId}`);
+        queryClient.invalidateQueries({ queryKey: getListOpenaiConversationsQueryKey() });
+      } catch {
+        setMessages(prev => [...prev, {
+          id: Date.now() + 1,
+          role: 'assistant',
+          content: 'Failed to create a new session. Please try again.',
+          isError: true,
+          createdAt: new Date().toISOString()
+        }]);
+        return;
+      }
+    }
+
+    await sendMessageToConversation(activeConvId, userMsg);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -182,28 +238,15 @@ export default function Chat() {
     }
   };
 
-  if (!conversationId) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center text-center p-6 bg-white">
-        <div className="w-14 h-14 bg-zinc-100 rounded-2xl flex items-center justify-center mb-6 border border-zinc-200">
-          <Sparkles className="w-7 h-7 text-zinc-700" />
-        </div>
-        <h2 className="text-2xl font-semibold tracking-tight mb-2 text-zinc-900">Welcome to Kent AI</h2>
-        <p className="text-zinc-400 max-w-xs text-sm">
-          Select a conversation from the sidebar or start a new session to begin.
-        </p>
-      </div>
-    );
-  }
-
   const currentModelLabel = KENT_MODELS.find(m => m.id === selectedModel)?.label ?? 'Kent Apex';
+  const showWelcome = !conversationId && messages.length === 0 && !isStreaming;
 
   return (
     <div className="h-full flex flex-col bg-white relative" onClick={() => { setShowModelMenu(false); setShowQTypes(false); }}>
       {/* Top bar */}
       <div className="h-12 border-b border-zinc-100 flex items-center justify-between px-3 md:px-6 shrink-0 bg-white z-10">
         <div className="text-sm font-medium text-zinc-700 truncate max-w-[160px] md:max-w-xs">
-          {conversation?.title || 'New Session'}
+          {conversation?.title || (conversationId ? 'New Session' : 'Kent AI')}
         </div>
         <div className="flex items-center gap-2">
           {/* Mode pills — desktop */}
@@ -275,25 +318,56 @@ export default function Chat() {
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-6">
         <div className="max-w-3xl mx-auto space-y-6">
+
+          {/* Welcome state — shown before first message */}
+          {showWelcome && (
+            <div className="flex flex-col items-center justify-center text-center py-16 px-4">
+              <div className="w-14 h-14 bg-zinc-100 rounded-2xl flex items-center justify-center mb-5 border border-zinc-200">
+                <Sparkles className="w-7 h-7 text-zinc-600" />
+              </div>
+              <h2 className="text-xl font-semibold text-zinc-900 mb-2">What can I help you with?</h2>
+              <p className="text-sm text-zinc-400 max-w-xs mb-6">
+                Ask anything — just type below and Kent AI will answer instantly.
+              </p>
+              <div className="flex flex-wrap gap-2 justify-center max-w-sm">
+                {['Explain a concept', 'Write some code', 'Summarize an article', 'Brainstorm ideas'].map(s => (
+                  <button
+                    key={s}
+                    onClick={() => { setInput(s + ': '); setTimeout(() => textareaRef.current?.focus(), 0); }}
+                    className="text-xs px-3 py-2 rounded-full border border-zinc-200 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-700 hover:border-zinc-300 transition-all"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {messages.map((msg) => (
             <div key={msg.id} className={cn("flex gap-3", msg.role === 'user' ? "flex-row-reverse" : "")}>
               <div className={cn(
                 "w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 border",
                 msg.role === 'user'
                   ? "bg-zinc-900 text-white border-zinc-900"
-                  : "bg-white text-zinc-600 border-zinc-200"
+                  : msg.isError
+                    ? "bg-red-50 text-red-500 border-red-200"
+                    : "bg-white text-zinc-600 border-zinc-200"
               )}>
                 {msg.role === 'user'
                   ? <User className="w-3.5 h-3.5 md:w-4 md:h-4" />
-                  : <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />}
+                  : msg.isError
+                    ? <AlertCircle className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                    : <Bot className="w-3.5 h-3.5 md:w-4 md:h-4" />}
               </div>
               <div className={cn(
                 "px-4 py-3 rounded-2xl max-w-[85%] text-[14px] md:text-[15px] leading-relaxed",
                 msg.role === 'user'
                   ? "bg-zinc-900 text-white rounded-tr-sm"
-                  : "bg-zinc-50 border border-zinc-100 text-zinc-800 rounded-tl-sm"
+                  : msg.isError
+                    ? "bg-red-50 border border-red-200 text-red-700 rounded-tl-sm"
+                    : "bg-zinc-50 border border-zinc-100 text-zinc-800 rounded-tl-sm"
               )}>
-                {msg.role === 'assistant' ? (
+                {msg.role === 'assistant' && !msg.isError ? (
                   <div className="prose prose-zinc prose-sm md:prose-base prose-p:leading-relaxed prose-pre:bg-zinc-100 prose-pre:border prose-pre:border-zinc-200 max-w-none prose-headings:text-zinc-900 prose-a:text-zinc-700 prose-strong:text-zinc-900 prose-code:text-zinc-800 prose-code:bg-zinc-100 prose-code:px-1 prose-code:rounded">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                   </div>
@@ -357,7 +431,6 @@ export default function Chat() {
             className="relative flex items-end gap-2 bg-white border border-zinc-200 rounded-2xl p-2 shadow-sm focus-within:border-zinc-400 focus-within:shadow-md transition-all"
             onClick={e => e.stopPropagation()}
           >
-            {/* Question type toggle */}
             <Button
               type="button"
               variant="ghost"
